@@ -1,0 +1,168 @@
+import tkinter as tk
+import random
+
+# ============ WINDOW ============
+root = tk.Tk()
+root.title("Frenzy Says – Guaranteed Exit")
+root.geometry("900x650")
+root.resizable(False, False)
+
+canvas = tk.Canvas(root, width=900, height=650, bg="#90EE90")
+canvas.pack()
+
+# ============ BOARD ============
+ROWS, COLS = 6, 8
+CELL = 60
+BOARD_X = 200
+BOARD_Y = 250
+
+player_row, player_col = 0, 0
+exit_row, exit_col = 5, 7
+
+# ============ PATH GENERATION ============
+def generate_path_25_steps():
+    # Step list: (direction, is_frenzy)
+    steps = []
+    r, c = 0, 0
+
+    # Minimal moves needed to reach exit
+    moves_needed = []
+    for _ in range(exit_row - r):
+        moves_needed.append("DOWN")
+    for _ in range(exit_col - c):
+        moves_needed.append("RIGHT")
+
+    # Randomize order so the path is not straight
+    random.shuffle(moves_needed)
+
+    # Insert fake moves to reach total of 25 steps
+    while len(steps) < 24:  # last step will always be the exit step
+        if moves_needed:
+            move = moves_needed.pop(0)
+            steps.append((move, True))  # Frenzy Says
+            # Update position
+            if move=="DOWN": r+=1
+            if move=="RIGHT": c+=1
+        else:
+            # fake move
+            fake_dir = random.choice(["UP","DOWN","LEFT","RIGHT"])
+            steps.append((fake_dir, False))  # must press ENTER to skip
+
+    # Ensure last step is always to exit
+    if r < exit_row:
+        last_move = "DOWN"
+    else:
+        last_move = "RIGHT"
+    steps.append((last_move, True))
+    return steps
+
+path = generate_path_25_steps()
+step_index = 0
+
+# ============ CONTROLS ============
+key_map = {"UP":"w","DOWN":"s","LEFT":"a","RIGHT":"d"}
+score = 0
+game_running = True
+current_step = None
+is_frenzy = True
+
+# ============ DRAW BOARD ============
+def draw_board():
+    for r in range(ROWS):
+        for c in range(COLS):
+            color = "#F5DEB3" if (r+c)%2==0 else "#DEB887"
+            x1 = BOARD_X + c*CELL
+            y1 = BOARD_Y + r*CELL
+            x2 = x1 + CELL
+            y2 = y1 + CELL
+            canvas.create_rectangle(x1, y1, x2, y2, fill=color, outline="black")
+
+    canvas.create_text(BOARD_X-60, BOARD_Y+20, text="ENTRY",
+                       fill="green", font=("Arial",12,"bold"))
+    canvas.create_text(BOARD_X+COLS*CELL+50,
+                       BOARD_Y+ROWS*CELL-20,
+                       text="EXIT", fill="red", font=("Arial",12,"bold"))
+
+def draw_player():
+    canvas.delete("player")
+    x = BOARD_X + player_col*CELL + CELL//2
+    y = BOARD_Y + player_row*CELL + CELL//2
+    # stickman
+    canvas.create_oval(x-4, y-14, x+4, y-6, fill="peach puff", tags="player")
+    canvas.create_line(x, y-6, x, y+6, width=2, tags="player")
+    canvas.create_line(x-6, y, x+6, y, width=2, tags="player")
+    canvas.create_line(x, y+6, x-4, y+14, width=2, tags="player")
+    canvas.create_line(x, y+6, x+4, y+14, width=2, tags="player")
+
+# ============ GAME LOGIC ============
+def next_command():
+    global step_index, current_step, is_frenzy
+    if step_index >= len(path):
+        check_win()
+        return
+    current_step, is_frenzy = path[step_index]
+    if is_frenzy:
+        canvas.itemconfig(command_text, text=f"FRENZY SAYS MOVE {current_step}", fill="black")
+    else:
+        canvas.itemconfig(command_text, text=f"MOVE {current_step}", fill="blue")
+
+def move_player(direction):
+    global player_row, player_col
+    if direction=="UP" and player_row>0: player_row-=1
+    if direction=="DOWN" and player_row<ROWS-1: player_row+=1
+    if direction=="LEFT" and player_col>0: player_col-=1
+    if direction=="RIGHT" and player_col<COLS-1: player_col+=1
+    draw_player()
+
+def key_pressed(event):
+    global step_index, score
+    if not game_running: return
+    key = event.keysym.lower()
+    if is_frenzy:
+        if key == key_map[current_step]:
+            move_player(current_step)
+            score += 1
+            step_index += 1
+            canvas.itemconfig(score_text, text=f"Score: {score}")
+            next_command()
+        else:
+            game_over()
+    else:
+        if key == "return":  # skip step
+            step_index += 1
+            next_command()
+        else:
+            game_over()
+
+def check_win():
+    if player_row==exit_row and player_col==exit_col:
+        win_game()
+    else:
+        game_over()
+
+def win_game():
+    canvas.itemconfig(command_text, text="🎉 WIN! 🎉", fill="green")
+    end_game("Player reached the EXIT")
+
+def game_over():
+    canvas.itemconfig(command_text, text="GAME OVER", fill="red")
+    end_game("Wrong action")
+
+def end_game(msg):
+    global game_running
+    canvas.itemconfig(info_text, text=msg)
+    game_running = False
+    root.unbind("<Key>")
+
+# ============ TEXT INFO ============
+canvas.create_text(450, 40, text="FRENZY SAYS – 25 Step Exit Path", font=("Arial",28,"bold"), fill="blue")
+command_text = canvas.create_text(450,100, text="", font=("Arial",20))
+score_text = canvas.create_text(450,150, text="Score: 0", font=("Arial",16), fill="dark green")
+info_text = canvas.create_text(450,200, text="W=UP  A=LEFT  S=DOWN  D=RIGHT   |   ENTER=Skip Step", font=("Arial",14))
+
+# ============ START GAME ============
+draw_board()
+draw_player()
+next_command()
+root.bind("<Key>", key_pressed)
+root.mainloop()
